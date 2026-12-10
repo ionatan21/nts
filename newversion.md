@@ -1,217 +1,95 @@
-# RED Accessibility Inspector — Rediseño del mecanismo de asociación semántica
+# RED Accessibility Inspector — Validación del mecanismo de asociación semántica
 
-Durante las pruebas de la implementación actual de Component Explorer se ha comprobado que la selección contextual funciona correctamente.
+La implementación de la PoC representa un avance importante. Antes de generalizar esta solución al resto del catálogo, necesitamos validar la fiabilidad del mecanismo de asociación mediante SemanticsTag.
 
-Es posible identificar constructores, variantes e instancias, desplazarse hasta el ejemplo correspondiente y resaltarlo visualmente.
+No realizar todavía una refactorización general ni incorporar nuevas funcionalidades visuales.
 
-Sin embargo, continúa existiendo una dificultad importante para asociar de manera fiable la instancia seleccionada con los nodos correspondientes del árbol semántico.
+## 1. Validación aislada de SemanticsTag
 
-El árbol semántico cambia dinámicamente como consecuencia de interacciones, modificaciones de propiedades, cambios de estado, scroll y reconstrucciones de widgets.
+Implementar temporalmente un modo de diagnóstico que permita desactivar las heurísticas complementarias de asociación.
 
-Por tanto, necesitamos replantear el mecanismo de asociación, conservando las funcionalidades de selección contextual que ya funcionan.
+El objetivo es comprobar qué instancias pueden asociarse exclusivamente mediante SemanticsTag, sin depender de geometría, labels, foco, orden de nodos ni proximidad visual.
 
-## 1. Objetivo
+Cuando no exista una coincidencia mediante etiquetas, mostrar explícitamente que no se encontró una asociación, en lugar de seleccionar automáticamente otro nodo.
 
-Establecer una asociación fiable y dinámica entre las instancias registradas en Component Explorer y su representación dentro del árbol semántico real de Flutter.
+## 2. Trazabilidad de las asociaciones
 
-La identidad de una instancia debe mantenerse independientemente de los cambios que experimente el árbol semántico.
+Agregar dentro de la sección avanzada del inspector información de diagnóstico que permita identificar:
 
-No depender exclusivamente de:
+- ID contextual de la instancia.
+- SemanticsTag asignado.
+- Método utilizado para resolver la asociación.
+- Cantidad de nodos encontrados.
+- Identificadores de los nodos asociados.
+- Estado de asociación.
+- Uso o no de fallback.
+- Revisión del árbol semántico.
+- Motivo de una asociación fallida, cuando sea determinable.
 
-- Identificadores de SemanticsNode.
-- Posiciones geométricas.
-- Labels accesibles.
-- Orden de aparición de nodos.
-- Foco de entrada.
-- Acciones de toque.
+Diferenciar claramente las asociaciones obtenidas mediante etiquetas de aquellas obtenidas mediante heurísticas.
 
-## 2. Investigar SemanticsTag y tagForChildren
+## 3. Validación funcional en Links
 
-Realizar una investigación técnica sobre las siguientes APIs públicas de Flutter:
+Comprobar todas las variantes disponibles de BacLink y BacLink.onBackground.
 
-- SemanticsTag.
-- SemanticsProperties.tagForChildren.
-- SemanticsNode.tags.
-- SemanticsNode.isTagged.
-- SemanticsConfiguration.addTagForChildren.
+Verificar que las instancias con labels idénticos, como Text Here, puedan diferenciarse correctamente mediante su identidad contextual.
 
-Verificar su disponibilidad y comportamiento en las versiones de Flutter utilizadas localmente y en los pipelines del catálogo.
+Confirmar que la selección desde Component Explorer recupera las propiedades del ejemplo correspondiente, independientemente de su foco.
 
-Evaluar si es posible asignar una etiqueta semántica interna única a cada instancia registrada desde el punto centralizado de renderizado en DetailsViewState.
+## 4. Validación funcional en Buttons
 
-La etiqueta debe conservar su identidad durante el ciclo de vida del ejemplo y estar vinculada al identificador contextual de Component Explorer.
+Comprobar las variantes enabled, disabled y loading.
 
-Investigar si los nodos generados por la instancia pueden recuperarse posteriormente mediante dicha etiqueta.
+La selección de una instancia deshabilitada debe ser posible desde Component Explorer, independientemente de que no admita acciones de tap o foco.
 
-Validar especialmente:
+Si la instancia tiene representación semántica, recuperar sus propiedades reales.
 
-- Propagación de etiquetas.
-- Componentes deshabilitados.
-- Componentes sin foco.
-- Componentes con múltiples nodos.
-- Nodos fusionados.
-- Componentes excluidos del árbol semántico.
-- Reconstrucciones.
+Si no se puede establecer una asociación fiable, comunicar esta limitación sin mostrar propiedades de otro componente.
+
+## 5. Validación de cambios dinámicos
+
+Comprobar que la asociación se mantiene o se resuelve nuevamente cuando ocurren:
+
+- Cambios de propiedades booleanas.
+- Cambios de estado.
+- Reconstrucciones de widgets.
 - Scroll.
-- Debug, profile y release.
+- Desmontaje y montaje de ejemplos.
+- Cambios de tema.
+- Cambios de ruta.
+- Selecciones consecutivas de diferentes instancias.
 
-No asumir que tagForChildren garantiza la identificación de todos los descendientes.
+Verificar que nunca se muestran datos obsoletos como si pertenecieran a la captura actual.
 
-## 3. Preservación de la semántica original
+## 6. Preservación de la semántica original
 
-La instrumentación debe limitarse al catálogo.
+Comparar el árbol semántico con y sin la instrumentación de SemanticsTag.
 
-No modificar los componentes productivos.
+Comprobar que las etiquetas no modifican la jerarquía, roles, labels, acciones, estados, fusiones de nodos ni comportamiento de navegación accesible.
 
-No agregar labels, roles, acciones o identifiers artificiales para facilitar la inspección.
+No modificar componentes productivos para conseguir asociaciones exitosas.
 
-No utilizar container, explicitChildNodes, MergeSemantics o ExcludeSemantics para forzar una asociación si esto altera el comportamiento semántico original.
+## 7. Validación de pruebas automatizadas
 
-Comparar el árbol semántico antes y después de introducir las etiquetas.
+Revisar las 15 pruebas existentes y determinar cuáles verifican realmente la asociación de instancias con nodos semánticos generados por Flutter y cuáles solamente validan modelos o lógica interna.
 
-Verificar que se conserven:
+Incorporar pruebas de integración que comprueben asociaciones reales en widgets renderizados, incluyendo componentes deshabilitados y labels duplicados.
 
-- Jerarquía.
-- Roles.
-- Labels.
-- Acciones.
-- Estados.
-- Orden de navegación.
-- Comportamiento de foco.
-- Representación accesible de la plataforma.
+Validar también el comportamiento en web release.
 
-Las etiquetas internas de diagnóstico son una excepción esperada en esta comparación.
+## 8. Reporte técnico
 
-Si la instrumentación modifica la semántica observada, descartar o revisar la estrategia.
+Entregar un reporte que incluya:
 
-## 4. Investigar RenderObject.debugSemantics
+- Resultados por componente, constructor y variante.
+- Asociaciones exitosas mediante SemanticsTag.
+- Asociaciones que requieren mecanismos complementarios.
+- Casos indeterminados.
+- Comportamiento ante cambios dinámicos.
+- Limitaciones técnicas encontradas.
+- Resultados de la comparación semántica antes y después.
+- Recomendación sobre la viabilidad de generalizar esta estrategia al catálogo completo.
 
-Evaluar esta API como mecanismo complementario de diagnóstico.
-
-Investigar la posibilidad de recorrer los RenderObject descendientes de una instancia registrada y recuperar sus nodos semánticos.
-
-Utilizar este mecanismo para contrastar las asociaciones obtenidas mediante etiquetas y geometría durante las pruebas.
-
-Tener en cuenta que debugSemantics no está disponible funcionalmente en release, por lo que no debe convertirse en una dependencia obligatoria del inspector.
-
-## 5. Crear un Component Accessibility Index
-
-Diseñar una representación derivada del árbol semántico que permita consultar los nodos asociados a cada instancia registrada.
-
-Separar las siguientes estructuras:
-
-- Component Registry: identidad y metadatos de los ejemplos.
-- Semantics Capture: captura del árbol semántico real.
-- Semantic Association Engine: resolución de relaciones.
-- Component Accessibility Index: resultado de las asociaciones para una revisión concreta del árbol.
-
-No reconstruir ni sustituir el árbol semántico real de Flutter.
-
-El índice debe construirse a partir de los nodos realmente observados.
-
-Una instancia puede estar asociada a cero, uno o múltiples nodos.
-
-Un nodo también puede contener información procedente de varias instancias o de un ancestro compartido.
-
-## 6. Identidad persistente y selección dinámica
-
-InspectorState debe conservar como selección principal el identificador contextual de la instancia.
-
-No conservar un SemanticsNode ID como identidad permanente del componente.
-
-Cuando se produzca una actualización semántica:
-
-1. Capturar el árbol actualizado.
-2. Generar una nueva revisión del snapshot.
-3. Invalidar asociaciones obsoletas.
-4. Resolver nuevamente los nodos asociados a la instancia seleccionada.
-5. Actualizar sus propiedades en el panel.
-
-La selección contextual debe permanecer intacta durante cambios de estado, scroll y reconstrucciones.
-
-Evitar presentar propiedades correspondientes a capturas anteriores como si fueran actuales.
-
-Descartar resultados de resoluciones anteriores cuando cambie la ruta, la selección o la revisión semántica.
-
-## 7. Sincronización del ciclo de vida
-
-Analizar el orden de ejecución entre:
-
-- Selección de instancia.
-- Scroll automático.
-- Montaje del ejemplo.
-- Layout.
-- Actualización del árbol semántico.
-- Captura.
-- Resolución de asociaciones.
-
-Verificar que la asociación no se esté ejecutando antes de que Flutter complete la actualización semántica.
-
-Utilizar listeners y mecanismos de sincronización con el ciclo de renderizado.
-
-Evitar polling permanente y retrasos arbitrarios como solución principal.
-
-Prevenir ciclos de actualización provocados por el propio inspector.
-
-## 8. Estrategia de asociación
-
-Priorizar mecanismos de identificación explícita cuya fiabilidad haya sido comprobada.
-
-Utilizar relaciones jerárquicas y geometría como mecanismos complementarios.
-
-No considerar una coincidencia geométrica como evidencia definitiva de pertenencia.
-
-Cuando no exista evidencia suficiente, mostrar un estado de asociación indeterminada.
-
-No mostrar propiedades de otro componente únicamente para evitar un resultado vacío.
-
-## 9. Estados de asociación
-
-Contemplar como mínimo:
-
-- Nodo único asociado.
-- Múltiples nodos asociados.
-- Semántica fusionada.
-- Asociación indeterminada.
-- Instancia no montada.
-- Instancia fuera del viewport.
-- Actualización pendiente.
-- Ausencia semántica comprobada.
-
-Diferenciar la selección exitosa de una instancia de la resolución exitosa de sus nodos semánticos.
-
-## 10. Prueba de concepto
-
-Utilizar inicialmente las páginas Links y Buttons.
-
-En Links, validar diferentes constructores y variantes que comparten exactamente el mismo label accesible.
-
-En Buttons, validar ejemplos enabled, disabled y loading.
-
-Agregar escenarios controlados para:
-
-- Cambiar dinámicamente un booleano.
-- Alternar entre enabled y disabled.
-- Hacer scroll fuera y dentro del viewport.
-- Reconstruir el componente.
-- Eliminar y volver a incorporar un nodo.
-- Inspeccionar componentes con múltiples nodos.
-- Inspeccionar componentes sin representación semántica.
-- Cambiar rápidamente de instancia y de ruta.
-- Validar Device Preview y catálogo web release.
-
-Comparar los resultados de asociación mediante SemanticsTag, debugSemantics y geometría.
-
-## 11. Resultado esperado
-
-El usuario debe poder seleccionar cualquier instancia desde Component Explorer y conservar esa selección mientras sus propiedades semánticas se actualizan en tiempo real.
-
-La herramienta debe poder identificar correctamente los nodos actuales aunque cambien sus identificadores, estados o posiciones.
-
-Si no es posible determinar la asociación, debe comunicarlo explícitamente.
-
-Antes de realizar una refactorización general, presentar los resultados de la investigación y de una prueba técnica controlada.
-
-Documentar qué mecanismos funcionan, cuáles no, sus limitaciones y la estrategia recomendada para una implementación compatible con todo el catálogo.
+No considerar que una prueba de análisis estático o una suite de pruebas aprobada demuestra por sí sola la fiabilidad funcional de la asociación.
 
 No realizar commits ni push hasta revisar los resultados.
