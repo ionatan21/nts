@@ -1,400 +1,385 @@
-# RED Accessibility Inspector — Segunda iteración de mejoras funcionales y experiencia de usuario
+# RED Accessibility Inspector — Integración de Component Explorer y selección contextual de instancias
 
-Después de realizar una validación manual de la nueva versión del RED Accessibility Inspector, considero que la funcionalidad está mucho más alineada con el objetivo original de la iniciativa.
+Después de realizar nuevas pruebas manuales sobre la versión actual del RED Accessibility Inspector, se considera que las mejoras de organización visual, presentación de propiedades y contexto de navegación han sido positivas.
 
-La actualización en tiempo real, el seguimiento de foco y la presentación contextual de propiedades semánticas representan avances importantes respecto al primer prototipo.
+Sin embargo, continúa existiendo una limitación importante en el mecanismo de selección de componentes.
 
-Sin embargo, durante las pruebas se identificaron oportunidades de mejora funcionales y visuales que deben abordarse en la siguiente iteración.
+## 1. Hallazgos actuales
 
-Conservar la arquitectura y las funcionalidades existentes que estén funcionando correctamente. No reconstruir innecesariamente la solución.
+Durante las pruebas se identificaron los siguientes comportamientos:
 
-## 1. Independizar la selección del foco de entrada
+- Auto Follow permite inspeccionar componentes que reciben foco.
+- Select Element no siempre logra identificar el componente seleccionado visualmente.
+- Los componentes deshabilitados continúan siendo difíciles o imposibles de seleccionar mediante los mecanismos actuales.
+- El inspector identifica correctamente la ruta, categoría y página actual, pero no identifica la variante específica del componente.
+- Diferentes instancias pueden compartir exactamente la misma etiqueta accesible, dificultando su diferenciación.
 
-Actualmente, el inspector parece actualizar el componente seleccionado principalmente cuando este recibe foco de entrada.
+Por ejemplo, dentro de Catalog / Action / Links, en la ruta `/linksView`, existen diferentes ejemplos organizados mediante constructor y variante:
 
-Durante las pruebas manuales se observó que:
+**BacLink**
+- no icon.
+- medium size.
+- large size.
 
-- La navegación mediante Tab actualiza correctamente el componente inspeccionado.
-- Realizar click sobre un componente no necesariamente actualiza la selección.
-- Los componentes deshabilitados que no admiten foco no pueden inspeccionarse mediante el flujo habitual.
-- La ausencia de foco limita la posibilidad de validar precisamente aquellos componentes que no admiten esta propiedad.
+**BacLink.onBackground**
+- medium size.
+- large size.
 
-Investigar el mecanismo actual de selección y corregir esta dependencia.
+Estos ejemplos pueden compartir la etiqueta accesible Text Here.
 
-La capacidad de inspeccionar un componente no debe estar condicionada a que este sea interactivo, esté habilitado o pueda recibir foco.
+Actualmente, al seleccionar uno de ellos, el inspector muestra sus propiedades semánticas, pero el campo Variante permanece como No observable.
 
-Diferenciar conceptualmente:
+La estructura del catálogo ya contiene información que permitiría identificar estos ejemplos independientemente de su representación semántica.
 
-- Componente seleccionado por el inspector.
-- Componente con foco de entrada.
-- Componente con foco de accesibilidad.
-- Componente con el que se realizó una interacción.
+## 2. Nuevo enfoque arquitectónico
 
-Estos estados pueden coincidir, pero no representan necesariamente lo mismo.
+Implementar un mecanismo de selección basado en la estructura real del catálogo, denominado Component Explorer.
 
-## 2. Incorporar selección mediante click o tap
+El inspector no debe depender exclusivamente del árbol semántico, del foco o de las interacciones para identificar qué instancia se desea inspeccionar.
 
-Ampliar el comportamiento de Auto Follow para que no dependa exclusivamente de cambios de foco.
+Separar las siguientes responsabilidades:
 
-Evaluar mecanismos que permitan identificar el componente con el que el usuario interactúa mediante click o tap, incluso cuando esta interacción no produzca un cambio de foco.
+- Identificación contextual del ejemplo dentro del catálogo.
+- Localización de la instancia renderizada.
+- Asociación con los nodos del árbol semántico real.
+- Presentación de propiedades de accesibilidad.
 
-La captura de estas interacciones no debe modificar el comportamiento original del componente ni interferir con sus callbacks, gestos o acciones.
+El catálogo será la fuente de verdad para identificar componentes, constructores, variantes e instancias.
 
-Cuando la asociación entre una interacción y un nodo semántico no pueda determinarse de forma fiable, comunicarlo explícitamente.
+El árbol semántico continuará siendo la fuente de verdad para obtener las propiedades de accesibilidad observadas.
 
-## 3. Incorporar un modo Select Element
+No sustituir propiedades semánticas reales por valores inferidos a partir de los parámetros del constructor.
 
-Agregar un mecanismo de selección visual inspirado en las herramientas de inspección de elementos de los navegadores.
+## 3. Analizar y reutilizar la estructura existente
 
-Este modo debe permitir seleccionar un componente visible dentro del catálogo independientemente de su estado de habilitación, capacidad de recibir foco o disponibilidad de acciones semánticas.
+Antes de implementar, investigar cómo se construyen actualmente las páginas de componentes y cómo se representan sus constructores, variantes y ejemplos.
 
-Flujo esperado:
+Prestar especial atención a:
 
-1. El usuario activa Select Element desde el inspector.
-2. Selecciona visualmente un componente del catálogo.
-3. El inspector identifica la instancia seleccionada y sus nodos semánticos asociados, cuando sea viable.
-4. Se muestran sus propiedades reales.
-5. La selección permanece disponible aunque el componente no tenga foco.
+- DetailsView.
+- Modelos utilizados para representar ejemplos.
+- Widgets compartidos para renderizar variantes.
+- Registro de categorías y componentes.
+- Configuración de rutas.
+- Páginas que no utilizan DetailsView.
+- Templates y componentes con estructuras especiales.
 
-Evaluar la posibilidad de resaltar visualmente el elemento seleccionado mediante una capa que no altere su semántica ni sus dimensiones.
+Determinar si existe un punto de integración centralizado que permita registrar automáticamente los ejemplos sin modificar individualmente los componentes productivos.
 
-Durante este modo, evitar ejecutar accidentalmente la acción original del componente seleccionado.
+Priorizar la reutilización de los modelos y estructuras existentes.
 
-Debe ser posible inspeccionar:
+Evitar crear un inventario manual duplicado de todos los componentes del Design System.
 
-- Componentes habilitados.
-- Componentes deshabilitados.
-- Componentes en estado loading.
-- Componentes informativos.
-- Textos.
-- Imágenes e iconos.
-- Componentes sin acciones semánticas.
-- Componentes que no admiten foco.
+No utilizar la lectura o interpretación de textos visibles como mecanismo principal para identificar constructores y variantes.
 
-Cuando un elemento visual no tenga un nodo semántico asociado identificable, comunicar esta condición.
+## 4. Registro contextual de ejemplos
 
-Diferenciar entre ausencia semántica comprobada, información fusionada en un ancestro y asociación no determinable.
+Crear o adaptar un mecanismo que permita registrar las instancias de ejemplo disponibles dentro de cada ruta del catálogo.
 
-No modificar los componentes productivos para forzar su aparición dentro del árbol semántico.
+Cada instancia debería disponer, cuando corresponda, de:
 
-## 4. Excluir al inspector de su propio ámbito de inspección
+- Identificador único y estable dentro del catálogo.
+- Ruta.
+- Categoría.
+- Página.
+- Nombre del componente.
+- Constructor.
+- Variante.
+- Nombre o identificador del ejemplo.
+- Estado de demostración, cuando esté definido.
+- Referencia para localizar la instancia renderizada.
+- Información necesaria para asociar sus nodos semánticos.
 
-Durante la navegación mediante teclado, al alcanzar el último elemento enfocable del catálogo, el foco continúa hacia los controles del inspector.
+El identificador de la instancia no debe depender exclusivamente del label semántico ni del identificador temporal de un SemanticsNode.
 
-Actualmente, esto provoca que el inspector comience a analizar sus propios botones, controles y descendientes.
+Diferentes ejemplos con etiquetas accesibles idénticas deben poder seleccionarse independientemente.
 
-Corregir este comportamiento.
+El registro debe contemplar ejemplos declarados que todavía no estén montados debido a mecanismos de construcción diferida.
 
-El inspector debe mantener un ámbito de captura y selección correspondiente al contenido del catálogo.
+## 5. Nueva sección Component Explorer
 
-Cuando el usuario interactúe con los controles del propio inspector:
+Incorporar una sección de selección contextual dentro del inspector.
 
-- No cambiar automáticamente el componente inspeccionado.
-- Conservar la última selección válida del catálogo.
-- Continuar actualizando las propiedades reales del componente seleccionado.
-- Reflejar correctamente la pérdida de foco del componente cuando corresponda.
-- Evitar ciclos de actualización provocados por modificaciones semánticas del propio panel.
+La sección debe actualizarse automáticamente al navegar entre las diferentes páginas del catálogo.
 
-No resolver este problema eliminando indiscriminadamente la semántica del inspector mediante ExcludeSemantics.
+Propuesta de jerarquía:
 
-La herramienta debe continuar siendo accesible mediante teclado y tecnologías asistivas.
+Categoría → Página → Constructor → Variante → Instancia.
 
-Evaluar mecanismos de delimitación, filtrado y exclusión lógica dentro del motor de captura y seguimiento.
+Como la categoría y página ya se conocen mediante la ruta actual, no es necesario que el usuario vuelva a seleccionarlas manualmente.
 
-## 5. Rediseñar Announcement Preview
+Mostrar controles para seleccionar:
 
-Actualmente, la representación del anuncio estimado incluye información como:
+- Constructor.
+- Variante.
+- Instancia de ejemplo, cuando exista más de una.
 
-Overlay Ghost Enabled · foco: true · acciones: tap, focus
+Los selectores deben ser dependientes entre sí.
 
-Esta presentación mezcla el contenido potencialmente anunciado por una tecnología asistiva con propiedades técnicas de diagnóstico.
+Por ejemplo, al seleccionar BacLink.onBackground, únicamente deben aparecer las variantes correspondientes a ese constructor.
 
-Separar ambos conceptos.
+Si una variante contiene una única instancia, seleccionarla automáticamente y evitar mostrar controles redundantes.
 
-La sección Announcement Preview debe mostrar exclusivamente una representación legible del contenido que potencialmente podría anunciar un lector de pantalla.
+Si contiene múltiples ejemplos, permitir elegir individualmente cada uno.
 
-Utilizar, cuando estén disponibles y sean pertinentes:
+La interfaz debe ser compacta, intuitiva y utilizar los componentes y tokens existentes del RED Design System.
 
-- Etiqueta accesible.
-- Valor semántico.
-- Rol semántico.
-- Estados comunicables.
-- Hint.
-- Información de localización.
+## 6. Selección independiente de la accesibilidad
 
-No concatenar directamente valores técnicos como:
+El nuevo mecanismo debe permitir seleccionar cualquier ejemplo registrado, independientemente de que:
 
-- isFocused: true.
-- focus: false.
-- actions: tap, focus.
-- Identificadores de nodos.
-- Valores internos de enumeraciones.
+- Esté habilitado.
+- Esté deshabilitado.
+- Admita foco.
+- Tenga una acción tap.
+- Sea interactivo.
+- Posea un nodo semántico propio.
+- Esté en estado loading.
+- Comparta información semántica con otros nodos.
 
-Las acciones y propiedades técnicas deben aparecer en sus respectivas secciones.
+La selección del inspector no debe ejecutar las acciones originales del componente.
 
-Mantener una aclaración breve indicando que el anuncio es estimado y puede variar según VoiceOver, TalkBack, navegador, idioma y configuración.
+No solicitar foco sobre el componente como requisito para inspeccionarlo.
 
-No afirmar que esta representación corresponde a una transcripción real.
+No modificar su estado para permitir la inspección.
 
-## 6. Revisar la interpretación de roles semánticos
+El objetivo es poder evaluar las propiedades originales del componente en las condiciones reales en las que está siendo presentado.
 
-Durante las pruebas se observaron componentes con:
+## 7. Desplazamiento automático
 
-- Role: none.
-- Has tap action: Yes.
-- Input focus capability: Yes.
-- Enabled: true.
+Al seleccionar manualmente una instancia desde Component Explorer, desplazar automáticamente la vista del catálogo hasta localizar el ejemplo correspondiente.
 
-Investigar si la presentación actual del rol considera únicamente SemanticsData.role o también los flags semánticos disponibles.
+Evaluar el uso de Scrollable.ensureVisible, referencias de contexto, identificadores de instancia y mecanismos de desplazamiento por índice.
 
-Evaluar propiedades como isButton, isLink, isTextField, isImage y otros indicadores aplicables.
+Contemplar ejemplos que todavía no estén montados.
 
-Cuando corresponda, mostrar:
+En estos casos:
 
-- Rol original capturado.
-- Flags semánticos relevantes.
-- Interpretación derivada del rol.
+1. Localizar el ejemplo dentro de la estructura de la página.
+2. Desplazar la lista hasta su posición.
+3. Esperar a que se renderice.
+4. Resolver su asociación semántica.
+5. Actualizar el inspector.
 
-No inferir que un componente es un botón únicamente porque expone una acción tap.
+Evitar desplazamientos repetitivos durante las actualizaciones semánticas en tiempo real.
 
-Diferenciar los valores reales de las interpretaciones realizadas por el inspector.
+El desplazamiento automático debe producirse principalmente como consecuencia de una selección manual explícita.
 
-## 7. Mejorar la organización visual del encabezado
+## 8. Resaltado visual
 
-Actualmente, los controles Live, Auto Follow y Lock Selection se presentan como acciones de texto y ocupan una parte importante del encabezado.
+Agregar una indicación visual sobre el ejemplo seleccionado dentro del catálogo.
 
-Reorganizar visualmente estas funcionalidades.
+El resaltado debe:
 
-Propuesta:
+- Permitir identificar rápidamente la instancia inspeccionada.
+- Actualizarse cuando cambie la selección.
+- Adaptarse al desplazamiento y a los cambios de tamaño.
+- Funcionar tanto en Device Preview como en el catálogo web.
+- No alterar las dimensiones del componente.
+- No modificar su semántica.
+- No interceptar interacciones normales.
+- No confundirse con el indicador real de foco del componente.
 
-- Título del inspector.
-- Acciones de minimizar y cerrar.
-- Indicador Live o Paused.
-- Control de pausa y reanudación.
-- Selector de modo de inspección.
-- Contexto de navegación actual.
+Utilizar una capa visual independiente cuando sea técnicamente viable.
 
-Utilizar componentes, tokens, iconografía y patrones visuales existentes del RED Design System.
+El resaltado representa la selección del inspector, no el foco de entrada ni el foco de accesibilidad.
 
-Diferenciar claramente los modos de selección y el estado de captura.
+## 9. Asociación entre instancia y árbol semántico
 
-Lock Selection debe conservar el elemento seleccionado sin detener sus actualizaciones.
+Investigar cómo asociar cada instancia registrada con su representación dentro del árbol semántico real.
 
-Pause debe congelar la captura o representación del snapshot según el comportamiento documentado.
+Evaluar las APIs públicas disponibles en las versiones de Flutter utilizadas por el proyecto.
 
-## 8. Simplificar la información de actualización
+Considerar referencias a RenderObject, límites de renderizado, relaciones entre nodos y mecanismos de asociación fiables.
 
-Eliminar Last update de la vista principal del inspector.
+No asumir que existe una relación uno a uno entre una instancia visual y un nodo semántico.
 
-No es necesario mostrar permanentemente un timestamp que cambia en tiempo real.
+Una instancia puede contener:
 
-Sustituirlo por un indicador compacto:
+- Un único nodo semántico.
+- Múltiples nodos semánticos.
+- Información fusionada en un ancestro.
+- Ningún nodo semántico propio.
 
-- Live — Actualización en tiempo real.
-- Paused — Captura pausada.
+Cuando existan múltiples nodos, permitir explorar el subárbol asociado y seleccionar sus nodos individuales.
 
-Conservar internamente la información temporal cuando resulte útil para diagnóstico.
+Diferenciar claramente los siguientes resultados:
 
-Si se considera necesario exponerla, trasladarla a una sección avanzada.
+- Nodo semántico asociado.
+- Múltiples nodos asociados.
+- Semántica fusionada en un ancestro.
+- Ausencia semántica comprobada.
+- Asociación no determinable.
+- Instancia todavía no renderizada.
 
-## 9. Reorganizar Accessibility Overview
+No interpretar automáticamente una asociación fallida como ausencia de accesibilidad.
 
-Actualmente, las propiedades se presentan principalmente mediante una etiqueta y su valor en líneas independientes.
+No introducir nodos semánticos artificiales para facilitar el funcionamiento del inspector.
 
-Esto genera un uso excesivo del espacio vertical.
+## 10. Integración con los mecanismos existentes
 
-Implementar una distribución compacta mediante filas de propiedad y valor, adaptándose al ancho disponible.
+Conservar Auto Follow, Select Element, Lock Selection, Semantic Tree Explorer y Live/Pause.
 
-Organizar la vista principal en las siguientes secciones:
+Integrar todos estos mecanismos mediante un estado de selección compartido.
 
-### Contexto del componente
+Cuando Auto Follow identifique un nodo asociado a una instancia registrada, actualizar automáticamente:
+
+- Constructor.
+- Variante.
+- Instancia.
+- Propiedades semánticas.
+- Resaltado visual.
+
+Cuando el usuario seleccione manualmente una instancia, conservar dicha selección aunque el componente no tenga foco.
+
+Definir un modo de selección manual que evite que Auto Follow sobrescriba inmediatamente la instancia seleccionada.
+
+Lock Selection debe conservar la identidad de la instancia mientras sus propiedades continúan actualizándose.
+
+Select Element debe permanecer como mecanismo complementario de selección visual, no como único mecanismo para inspeccionar componentes no enfocables.
+
+Mantener la exclusión lógica del propio inspector de los objetivos de inspección.
+
+## 11. Actualización del contexto del componente
+
+Modificar la sección Contexto del componente para aprovechar los datos del registro del catálogo.
+
+Debe mostrar:
 
 - Ruta actual.
 - Categoría.
 - Página.
 - Componente.
+- Constructor.
 - Variante.
-- Origen de la selección.
+- Instancia.
+- Origen de selección.
 
-### Identificación
+Evitar mostrar Variante: No observable cuando esta información esté disponible dentro de la estructura del catálogo.
 
-- Etiqueta accesible.
-- Rol semántico.
-- Presencia en el árbol semántico.
+Diferenciar los metadatos del catálogo de las propiedades obtenidas directamente del árbol semántico.
 
-### Interacción y foco
+## 12. Announcement Preview
 
-- Acción tap disponible.
-- Capacidad de recibir foco de entrada.
-- Estado actual del foco de entrada.
-- Foco de accesibilidad, cuando sea observable.
-- Estado habilitado o deshabilitado.
+Realizar un ajuste adicional sobre el anuncio estimado.
 
-### Estados específicos
+Actualmente pueden aparecer expresiones como:
 
-Presentar propiedades relevantes según la categoría, el rol y los comportamientos semánticos observados.
+Text Here · link (derivado de isLink) · Esta acción te llevará fuera de la aplicación actual.
+
+La explicación derivado de isLink es información técnica y no debe formar parte del anuncio estimado.
+
+Mostrar únicamente una representación natural del contenido potencialmente anunciado, utilizando las propiedades semánticas disponibles.
 
 Por ejemplo:
 
-- Checked.
-- Selected.
-- Toggled.
-- Expanded.
-- Read only.
-- Required.
-- Value.
-- Live region.
+Text Here, enlace. Esta acción te llevará fuera de la aplicación actual.
 
-### Announcement Preview
+Conservar la explicación sobre la derivación del rol dentro de Semantic Properties.
 
-Mostrar únicamente el anuncio estimado en un espacio visualmente diferenciado.
-
-### Acciones semánticas
-
-Mostrar las acciones disponibles de manera compacta, utilizando etiquetas o elementos equivalentes.
-
-### Información complementaria
-
-Mostrar la última interacción observable cuando resulte útil.
-
-Trasladar los datos técnicos de diagnóstico a Semantic Properties o Semantic Tree Explorer.
-
-## 10. Representación visual de propiedades
-
-Utilizar una representación consistente y fácil de interpretar para los valores semánticos.
-
-Diferenciar:
-
-- Sí.
-- No.
-- Sin valor.
-- No aplicable.
-- No disponible.
-- No observable.
-
-Evitar representar automáticamente todos los valores false como errores.
-
-Por ejemplo, que un componente deshabilitado no exponga una acción tap puede ser un comportamiento correcto.
-
-Los indicadores deben comunicar el estado de una propiedad y no una certificación automática de accesibilidad.
-
-No depender exclusivamente del color para transmitir información.
-
-## 11. Reorganizar la información avanzada
-
-Trasladar a Semantic Tree Explorer o a una sección de diagnóstico avanzado:
-
-- Raw nodes.
-- Filtered nodes.
-- Visible nodes.
-- Identificadores internos.
-- Información de actualización.
-- Información de captura.
-- Geometría.
-- Relaciones entre nodos.
-
-Revisar también el significado y consistencia de los contadores actuales.
-
-Durante las pruebas se observó Raw: 114, Filtered: 1 y Visible: 80. Explicar qué representa cada contador y verificar que sus nombres sean coherentes con sus valores.
-
-La experiencia principal debe estar orientada a validar componentes y no a interpretar métricas internas del motor semántico.
-
-## 12. Mejorar el comportamiento responsivo
-
-Mantener una interfaz compacta y legible tanto en ventanas amplias como en paneles estrechos.
-
-Considerar:
-
-- Filas de propiedad y valor.
-- Secciones expandibles.
-- Encabezados compactos.
-- Desplazamiento independiente del panel.
-- Controles de selección claramente identificables.
-- Compatibilidad con temas claro y oscuro.
-- Preservación de las dimensiones del dispositivo simulado.
-
-Evitar truncamientos que dificulten comprender etiquetas, roles o valores semánticos.
+Mantener la aclaración de que el anuncio es estimado y no constituye una transcripción real de VoiceOver o TalkBack.
 
 ## 13. Escenarios de validación obligatorios
 
-### Escenario A — Componente habilitado
+### A. BacLink y variantes
 
-Seleccionar un botón habilitado mediante teclado y posteriormente mediante click.
+Ingresar a Action / Links.
 
-Verificar que el inspector identifique correctamente el componente y muestre sus propiedades reales.
+Verificar que Component Explorer muestre los constructores y variantes existentes.
 
-### Escenario B — Componente deshabilitado
+Seleccionar no icon, medium size y large size.
 
-Seleccionar un botón deshabilitado mediante Select Element.
+Comprobar que el contexto, resaltado y propiedades correspondan a la instancia correcta, incluso cuando todas compartan el label Text Here.
 
-Verificar que pueda inspeccionarse aunque no admita foco ni acciones.
+### B. Componentes deshabilitados
 
-### Escenario C — Componente informativo
+Ingresar a una página que contenga ejemplos deshabilitados.
 
-Seleccionar un texto, imagen o componente sin acciones.
+Seleccionarlos directamente desde Component Explorer.
+
+Verificar que puedan inspeccionarse sin recibir foco ni ejecutar acciones.
+
+### C. Componentes informativos
+
+Seleccionar textos, imágenes y componentes sin acciones.
 
 Verificar que la ausencia de interactividad no impida su inspección.
 
-### Escenario D — Cambio de estado
+### D. Ejemplos fuera del área visible
 
-Seleccionar un componente y modificar su estado de enabled a disabled o loading.
+Seleccionar una variante ubicada fuera del viewport.
 
-Verificar que la selección y sus propiedades se actualicen correctamente, incluso si pierde el foco o cambia su representación semántica.
+Verificar el desplazamiento automático, renderizado y resaltado.
 
-### Escenario E — Navegación hacia el inspector
+### E. Componentes compuestos
 
-Navegar mediante Tab hasta alcanzar los controles del inspector.
+Seleccionar OfficialBanner, Line Detail, Accordion u otro componente con múltiples descendientes.
 
-Verificar que estos controles sean accesibles, pero que no se conviertan en el objetivo de inspección.
+Verificar que puedan explorarse sus nodos semánticos asociados sin perder el contexto del ejemplo principal.
 
-### Escenario F — Announcement Preview
+### F. Cambio dinámico de estado
 
-Validar componentes con diferentes etiquetas, roles, valores y estados.
+Seleccionar una instancia y modificar su estado de enabled a disabled o loading.
 
-Verificar que el anuncio estimado no incluya propiedades técnicas como foco true o acciones tap, focus.
+Verificar que se conserve la identidad del ejemplo y se actualicen sus propiedades reales.
 
-### Escenario G — Componente sin representación semántica identificable
+### G. Auto Follow
 
-Seleccionar visualmente un elemento sin nodo semántico propio.
+Navegar mediante teclado entre diferentes variantes.
 
-Verificar que el inspector diferencie entre ausencia semántica, fusión de nodos y asociación no determinable.
+Verificar que el inspector actualice el constructor, variante e instancia cuando la asociación sea fiable.
 
-### Escenario H — Selección bloqueada
+### H. Navegación entre páginas
 
-Bloquear un componente, interactuar con otros elementos y modificar su estado.
+Cambiar de Links a Buttons, Inputs u otra categoría.
 
-Verificar que el inspector conserve la selección mientras continúa actualizando sus propiedades.
+Verificar que el inventario de ejemplos se actualice y que no permanezcan referencias obsoletas.
 
-## 14. Alcance técnico y entregables
+### I. Páginas especiales
+
+Validar páginas que no utilicen DetailsView, incluyendo templates y componentes de pantalla completa.
+
+Documentar los mecanismos alternativos necesarios.
+
+### J. Ausencia o fusión semántica
+
+Seleccionar ejemplos sin nodo propio o con semántica fusionada.
+
+Verificar que el inspector comunique correctamente el resultado sin fabricar propiedades.
+
+## 14. Restricciones técnicas
 
 Mantener la implementación exclusivamente dentro del catálogo.
 
-No introducir modificaciones innecesarias en los componentes productivos ni en la API pública del RED Design System.
+No modificar innecesariamente los componentes productivos ni la API pública del Design System.
 
-Antes de implementar los cambios, revisar la arquitectura existente e identificar la causa de los comportamientos observados.
+No alterar el árbol semántico observado para facilitar su inspección.
 
-Priorizar:
+No introducir dependencias del foco para identificar instancias.
 
-1. Independencia entre selección y foco.
-2. Selección de componentes deshabilitados y no interactivos.
-3. Exclusión lógica del propio inspector.
-4. Corrección del Announcement Preview.
-5. Reorganización visual del panel.
-6. Validaciones automatizadas y manuales.
+No utilizar temporizadores permanentes innecesarios.
 
-Si alguna funcionalidad requiere APIs no disponibles o no permite una asociación fiable entre instancias visuales y nodos semánticos, documentar la limitación y presentar alternativas.
+Preservar el funcionamiento de Device Preview, navegación, temas, overlays y dimensiones del viewport.
 
-Al finalizar, entregar un resumen de:
+Priorizar una integración centralizada, reutilizable y escalable para todos los componentes del catálogo.
 
-- Causas identificadas.
-- Cambios implementados.
-- Archivos modificados.
-- Decisiones arquitectónicas.
-- Limitaciones técnicas.
-- Pruebas ejecutadas.
-- Resultados obtenidos.
-- Funcionalidades pendientes.
+## 15. Plan de implementación
 
-El objetivo de esta iteración es consolidar el RED Accessibility Inspector como una herramienta intuitiva de validación semántica en tiempo real, que permita inspeccionar cualquier componente del catálogo independientemente de su capacidad de interacción.
+Antes de modificar archivos, presentar un análisis de:
 
-No realizar commits ni push hasta completar la revisión de los cambios.
+- Estructura actual de los ejemplos.
+- Puntos de integración reutilizables.
+- Viabilidad del registro contextual.
+- Mecanismo de asociación semántica.
+- Estrategia de desplazamiento y resaltado.
+- Limitaciones técnicas identificadas.
+
+Posteriormente, implementar primero una prueba de concepto utilizando BacLink y una página de botones que incluya ejemplos deshabilitados.
+
+Una vez validado este mecanismo, generalizarlo al resto del catálogo mediante los puntos de integración compartidos.
+
+Ejecutar las pruebas automatizadas correspondientes y documentar los resultados.
+
+No realizar commits ni push hasta completar la revisión.
+
+El objetivo final es que cualquier desarrollador o integrante de QA pueda ingresar a una página del catálogo, seleccionar explícitamente cualquier constructor, variante o instancia y visualizar sus propiedades reales de accesibilidad, independientemente de que el componente pueda recibir foco o ejecutar acciones.
